@@ -1,0 +1,39 @@
+name: reuse-check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  gate:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: The sample counts 2 hits in 3 distinct drafts and removes 1 duplicate
+        run: |
+          out=$(python reuse_check.py --lines sample/lines.txt --drafts sample/drafts.txt)
+          echo "$out"
+          echo "$out" | grep -q "2 of 3 drafts repeat 5+ words"
+          echo "$out" | grep -q "1 exact duplicates removed"
+      - name: A missing file must fail with exit 2
+        run: |
+          code=0
+          python reuse_check.py --lines sample/lines.txt --drafts sample/nope.txt || code=$?
+          if [ "$code" -ne 2 ]; then
+            echo "expected exit 2 for an unreadable input, got $code"
+            exit 1
+          fi
